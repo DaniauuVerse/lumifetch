@@ -12,7 +12,7 @@
     <img src="https://img.shields.io/badge/License-MIT-22C55E?style=flat-square" alt="MIT License" />
   </p>
   <p>
-    <a href="https://github.com/zhaoyalan111-ui/lumifetch/releases/latest">下载最新版安装包 / 便携版 EXE</a> ·
+    <a href="https://github.com/DaniauuVerse/lumifetch/releases/latest">下载最新版安装包 / 便携版 EXE</a> ·
     <a href="docs/使用说明.md">中文使用说明</a> ·
     <a href="docs/平台支持与测试报告.md">实测报告</a> ·
     <a href="docs/维护与限制说明.md">维护与合规说明</a>
@@ -46,7 +46,7 @@
 - **完整任务控制**：并发队列、暂停（保留断点缓存）/继续/取消（自动清理临时碎片）、失败自动重试、重复下载拦截、封面与可用字幕保存。
 
 ### 2. 本地视频工具箱与 AI 分析素材包
-- **零费用离线 FFmpeg 工具集**：媒体流参数检测（FFprobe）、无损极速裁剪 & 帧精确截取、格式转换（MP4 / MOV / MKV / WebM / GIF）、CRF 智能压缩、音频提取（MP3 / WAV / FLAC / M4A）、自定义 FPS 抽帧、智能关键帧。
+- **零费用离线 FFmpeg 工具集**：媒体流参数检测（FFprobe）、无损极速裁剪 & 帧精确截取、格式转换（MP4 / MOV / MKV / WebM / GIF）、**按目标体积智能压缩（一键压至 ≤20 MB / ≤10 MB / ≤5 MB 或自定义大小，适配 AI 聊天 / 微信 / Discord 上传上限）**、音频提取（MP3 / WAV / FLAC / M4A）、自定义 FPS 抽帧、智能关键帧。
 - **自动镜头分镜与 AI 素材包**：本地场景切换检测算法自动定位镜头切点，生成 **带时间戳的分镜预览图（`storyboard.png`）**，一键导出含 `manifest.json`、`README_AI_BRIEF.md`、`shots/` 与 `.zip` 的 **AI 视频分析素材包**。
 
 ### 3. 高品质音乐素材库与本地 DSP 鉴定

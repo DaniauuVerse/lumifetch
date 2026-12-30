@@ -437,9 +437,40 @@ function registerIpcHandlers() {
   ipcMain.handle('download:cancel', (_e, id: string) => downloadManager.cancelTask(id));
   ipcMain.handle('download:pauseAll', () => downloadManager.pauseAll());
   ipcMain.handle('download:resumeAll', () => downloadManager.resumeAll());
-  ipcMain.handle('download:delete', async (_e, id: string) => {
+  const trashFileSafely = async (filePath?: string | null) => {
+    if (!filePath || !fs.existsSync(filePath)) return;
+    try {
+      await shell.trashItem(path.resolve(filePath));
+    } catch {
+      try {
+        fs.rmSync(filePath, { force: true });
+      } catch {
+        // Ignore locked file
+      }
+    }
+  };
+
+  ipcMain.handle('download:delete', async (_e, id: string, deleteFile = false) => {
+    const task = db.getTask(id);
     await downloadManager.cancelTask(id);
     db.deleteTask(id);
+    if (deleteFile && task) {
+      const linkedAsset = task.assetId ? db.getAsset(task.assetId) : null;
+      if (linkedAsset) {
+        db.deleteAsset(linkedAsset.id, false);
+        await trashFileSafely(linkedAsset.filePath);
+        await trashFileSafely(linkedAsset.coverPath);
+        for (const sub of linkedAsset.subtitlePaths || []) {
+          await trashFileSafely(sub);
+        }
+        if (linkedAsset.thumbPath && fs.existsSync(linkedAsset.thumbPath)) {
+          fs.rmSync(linkedAsset.thumbPath, { force: true });
+        }
+        mainWindow?.webContents.send('assets:deleted', linkedAsset.id);
+      } else if (task.outputPath) {
+        await trashFileSafely(task.outputPath);
+      }
+    }
   });
   ipcMain.handle('download:clearCompleted', () => db.clearCompletedTasks());
   ipcMain.handle('download:list', () => db.listTasks());
@@ -447,7 +478,26 @@ function registerIpcHandlers() {
   // Assets & local import
   ipcMain.handle('assets:list', () => db.listAssets());
   ipcMain.handle('assets:update', (_e, id: string, patch: Partial<MediaAsset>) => db.updateAsset(id, patch));
-  ipcMain.handle('assets:delete', (_e, id: string, deleteFile: boolean) => db.deleteAsset(id, deleteFile));
+  ipcMain.handle('assets:delete', async (_e, id: string, deleteFile: boolean) => {
+    const existing = db.getAsset(id);
+    if (!existing) return false;
+    db.deleteAsset(id, false);
+    if (deleteFile) {
+      await trashFileSafely(existing.filePath);
+      await trashFileSafely(existing.coverPath);
+      for (const sub of existing.subtitlePaths || []) {
+        await trashFileSafely(sub);
+      }
+    }
+    if (existing.thumbPath && fs.existsSync(existing.thumbPath)) {
+      try {
+        fs.rmSync(existing.thumbPath, { force: true });
+      } catch {
+        // ignore
+      }
+    }
+    return true;
+  });
 
   ipcMain.handle('assets:pickFiles', async () => {
     if (!mainWindow) return [];
@@ -569,7 +619,11 @@ function registerIpcHandlers() {
 
   ipcMain.handle(
     'toolbox:compress',
-    (_e, filePath: string, opts: { level: 'light' | 'balanced' | 'compact'; maxHeight?: number; outputDir?: string }) => {
+    (
+      _e,
+      filePath: string,
+      opts: { level?: 'light' | 'balanced' | 'compact'; maxHeight?: number; targetSizeMb?: number; outputDir?: string },
+    ) => {
       const outDir = opts.outputDir || path.dirname(filePath);
       return compressVideoFile(filePath, outDir, opts, sendProgress(randomUUID(), 'compress'));
     },

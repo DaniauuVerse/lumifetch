@@ -483,21 +483,80 @@ async function resolveDouyinDirectShare(
     }
 
     if (formats.length === 0) {
+      const hasRatio = /ratio=[^&]+/i.test(cleanPlayUrl);
+      const url1080 = hasRatio
+        ? cleanPlayUrl.replace(/ratio=[^&]+/i, 'ratio=1080p')
+        : `${cleanPlayUrl}${cleanPlayUrl.includes('?') ? '&' : '?'}ratio=1080p`;
+
+      const probeHeadSize = async (targetUrl: string): Promise<number | null> => {
+        const hc = new AbortController();
+        const ht = setTimeout(() => hc.abort(), 3500);
+        try {
+          const hr = await fetch(targetUrl, {
+            method: 'HEAD',
+            redirect: 'follow',
+            signal: hc.signal,
+            headers: {
+              'User-Agent': MOBILE_SAFARI_UA,
+              Referer: 'https://www.iesdouyin.com/',
+            },
+          });
+          if (!hr.ok) return null;
+          const cl = Number(hr.headers.get('content-length') || 0);
+          return cl > 10_000 ? cl : null;
+        } catch {
+          return null;
+        } finally {
+          clearTimeout(ht);
+        }
+      };
+
+      const isLandscape = width >= height;
+      const [size1080, size720] = await Promise.all([
+        url1080 !== cleanPlayUrl ? probeHeadSize(url1080) : Promise.resolve(null),
+        probeHeadSize(cleanPlayUrl),
+      ]);
+
+      if (size1080 && (!size720 || size1080 > size720 * 1.05)) {
+        const w1080 = isLandscape ? 1920 : 1080;
+        const h1080 = isLandscape ? 1080 : 1920;
+        formats.push({
+          id: url1080,
+          label: '1080P 高清',
+          tier: '1080P',
+          height: h1080,
+          width: w1080,
+          fps: null,
+          vcodec: 'H.264',
+          acodec: 'AAC',
+          ext: 'mp4',
+          filesizeApprox: size1080,
+          formatSelector: url1080,
+          compatibleSelector: url1080,
+          isH264: true,
+          bitrateKbps: duration > 0 ? Math.round((size1080 * 8) / duration / 1000) : null,
+          note: '抖音高清直链',
+        });
+      }
+
+      const w720 = /ratio=720p/i.test(cleanPlayUrl) ? (isLandscape ? 1280 : 720) : width;
+      const h720 = /ratio=720p/i.test(cleanPlayUrl) ? (isLandscape ? 720 : 1280) : height;
+      const tier720 = w720 || h720 ? resolutionToTier(h720, w720) : tier;
       formats.push({
         id: cleanPlayUrl,
-        label: tier,
-        tier,
-        height,
-        width,
+        label: tier720 === '720P' ? '720P 标清' : tier720,
+        tier: tier720,
+        height: h720,
+        width: w720,
         fps: null,
         vcodec: 'H.264',
         acodec: 'AAC',
         ext: 'mp4',
-        filesizeApprox: size,
+        filesizeApprox: size720 || size,
         formatSelector: cleanPlayUrl,
         compatibleSelector: cleanPlayUrl,
         isH264: true,
-        bitrateKbps: null,
+        bitrateKbps: (size720 || size) && duration > 0 ? Math.round(((size720 || size || 0) * 8) / duration / 1000) : null,
       });
     }
 

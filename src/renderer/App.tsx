@@ -131,6 +131,10 @@ export const App: React.FC = () => {
       setAssets((prev) => [asset, ...prev.filter((a) => a.id !== asset.id)]);
       pushToast('success', `已收录至素材库：${asset.title}`);
     });
+    const unsubAssetDel = window.lumifetch.onAssetDeleted((id) => {
+      setAssets((prev) => prev.filter((a) => a.id !== id));
+      setSelectedAsset((prev) => (prev?.id === id ? null : prev));
+    });
     const unsubMusic = window.lumifetch.onMusicAssetCreated((music) => {
       setMusicAssets((prev) => [music, ...prev.filter((m) => m.id !== music.id)]);
     });
@@ -144,6 +148,7 @@ export const App: React.FC = () => {
       unsubMax();
       unsubTask();
       unsubAsset();
+      unsubAssetDel();
       unsubMusic();
       unsubTrayPaste();
     };
@@ -294,6 +299,7 @@ export const App: React.FC = () => {
               categories={categories}
               onOpenAsset={setSelectedAsset}
               onAssetUpdated={handleAssetUpdated}
+              onAssetDeleted={handleAssetDeleted}
               onSendToToolbox={handleSendToToolbox}
               onCategoriesChanged={refreshCategories}
               onAssetsImported={(imp) =>
@@ -332,6 +338,7 @@ export const App: React.FC = () => {
               favoritesOnly
               onOpenAsset={setSelectedAsset}
               onAssetUpdated={handleAssetUpdated}
+              onAssetDeleted={handleAssetDeleted}
               onSendToToolbox={handleSendToToolbox}
               onCategoriesChanged={refreshCategories}
               onAssetsImported={() => undefined}

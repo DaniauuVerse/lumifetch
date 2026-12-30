@@ -80,7 +80,8 @@ const api = {
   cancelDownload: (id: string): Promise<void> => ipcRenderer.invoke('download:cancel', id),
   pauseAllDownloads: (): Promise<void> => ipcRenderer.invoke('download:pauseAll'),
   resumeAllDownloads: (): Promise<void> => ipcRenderer.invoke('download:resumeAll'),
-  deleteDownloadTask: (id: string): Promise<void> => ipcRenderer.invoke('download:delete', id),
+  deleteDownloadTask: (id: string, deleteFile?: boolean): Promise<void> =>
+    ipcRenderer.invoke('download:delete', id, Boolean(deleteFile)),
   clearCompletedTasks: (): Promise<void> => ipcRenderer.invoke('download:clearCompleted'),
   listDownloadTasks: (): Promise<DownloadTask[]> => ipcRenderer.invoke('download:list'),
   onTaskUpdated: (cb: (task: DownloadTask) => void) => {
@@ -114,6 +115,13 @@ const api = {
       ipcRenderer.removeListener('assets:created', handler);
     };
   },
+  onAssetDeleted: (cb: (id: string) => void) => {
+    const handler = (_e: Electron.IpcRendererEvent, id: string) => cb(id);
+    ipcRenderer.on('assets:deleted', handler);
+    return () => {
+      ipcRenderer.removeListener('assets:deleted', handler);
+    };
+  },
 
   listCategories: (): Promise<Category[]> => ipcRenderer.invoke('categories:list'),
   createCategory: (name: string, color?: string): Promise<Category> =>
@@ -133,7 +141,7 @@ const api = {
     ipcRenderer.invoke('toolbox:trim', filePath, options),
   compressVideo: (
     filePath: string,
-    options: { level: 'light' | 'balanced' | 'compact'; maxHeight?: number; outputDir?: string },
+    options: { level?: 'light' | 'balanced' | 'compact'; maxHeight?: number; targetSizeMb?: number; outputDir?: string },
   ): Promise<{ outputPath: string; originalSize: number; compressedSize: number; savedPercent: number }> =>
     ipcRenderer.invoke('toolbox:compress', filePath, options),
   extractAudio: (

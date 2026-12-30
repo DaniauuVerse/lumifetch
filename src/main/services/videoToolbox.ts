@@ -191,13 +191,86 @@ export async function trimVideoClip(
 export async function compressVideoFile(
   inputPath: string,
   outputDir: string,
-  options: { level: 'light' | 'balanced' | 'compact'; maxHeight?: number },
+  options: { level?: 'light' | 'balanced' | 'compact'; maxHeight?: number; targetSizeMb?: number },
   onProgress?: ProgressCallback,
 ): Promise<{ outputPath: string; originalSize: number; compressedSize: number; savedPercent: number }> {
   const probe = await probeMediaFile(inputPath);
-  const crfMap = { light: '20', balanced: '24', compact: '28' };
-  const crf = crfMap[options.level] || '24';
+  const originalSize = fs.statSync(inputPath).size;
   const base = sanitizeFilename(path.basename(inputPath, path.extname(inputPath)));
+
+  // Target-size compression mode (e.g., <= 20 MB for Antigravity / WeChat / Discord uploads)
+  if (options.targetSizeMb && options.targetSizeMb > 0) {
+    const targetMb = Math.max(1, options.targetSizeMb);
+    const hardLimitBytes = targetMb * 1024 * 1024;
+    if (originalSize <= hardLimitBytes) {
+      throw new Error(
+        `当前视频体积仅 ${(originalSize / 1024 / 1024).toFixed(2)} MB，已小于目标上限 ${targetMb} MB，无需再次压缩。`,
+      );
+    }
+    const duration = Math.max(1, probe.duration || 1);
+    const hasAudio = Boolean(probe.acodec);
+    const tag = `${Math.round(targetMb)}MB`;
+    const outPath = ensureUniqueFilePath(outputDir, `${base}_${tag}`, '.mp4');
+
+    const encodeToBitrate = async (safetyRatio: number, label: string) => {
+      const safeBytes = Math.floor(hardLimitBytes * safetyRatio);
+      const totalKbps = Math.floor((safeBytes * 8) / duration / 1000);
+      const audioKbps = !hasAudio ? 0 : totalKbps > 700 ? 128 : totalKbps > 350 ? 96 : 64;
+      const videoKbps = Math.max(120, totalKbps - audioKbps);
+
+      // Auto-cap resolution when bitrate is tight so frames remain crisp rather than blocky
+      let targetH = options.maxHeight;
+      if (!targetH) {
+        if (videoKbps < 550 && probe.height > 480) targetH = 480;
+        else if (videoKbps < 1300 && probe.height > 720) targetH = 720;
+        else if (probe.height > 1080) targetH = 1080;
+      }
+
+      const args = ['-i', inputPath];
+      if (targetH && probe.height > targetH) {
+        args.push('-vf', `scale=-2:${targetH}`);
+      }
+      args.push(
+        '-c:v',
+        'libx264',
+        '-pix_fmt',
+        'yuv420p',
+        '-b:v',
+        `${videoKbps}k`,
+        '-maxrate',
+        `${Math.round(videoKbps * 1.3)}k`,
+        '-bufsize',
+        `${Math.round(videoKbps * 2)}k`,
+        '-preset',
+        'fast',
+      );
+      if (hasAudio) {
+        args.push('-c:a', 'aac', '-b:a', `${audioKbps}k`);
+      } else {
+        args.push('-an');
+      }
+      args.push('-movflags', '+faststart', outPath);
+      await runFfmpegWithProgress(args, duration, onProgress, label);
+    };
+
+    onProgress?.(5, `正在压缩至 ${targetMb} MB 以内…`);
+    await encodeToBitrate(0.92, `正在按目标体积（≤${targetMb} MB）编码…`);
+
+    let compressedSize = fs.statSync(outPath).size;
+    // Safety second pass if VBV rate-control slightly overshot the hard limit
+    if (compressedSize > hardLimitBytes) {
+      onProgress?.(55, `体积略超 ${targetMb} MB，正在二次微调码率…`);
+      await encodeToBitrate(0.82, `正在二次微调确保 ≤${targetMb} MB…`);
+      compressedSize = fs.statSync(outPath).size;
+    }
+
+    onProgress?.(100, '目标体积压缩完成');
+    const savedPercent = originalSize > 0 ? Math.round(((originalSize - compressedSize) / originalSize) * 100) : 0;
+    return { outputPath: outPath, originalSize, compressedSize, savedPercent };
+  }
+
+  const crfMap = { light: '20', balanced: '24', compact: '28' };
+  const crf = crfMap[options.level || 'balanced'] || '24';
   const outPath = ensureUniqueFilePath(outputDir, `${base}_compressed`, '.mp4');
 
   const args = ['-i', inputPath];
@@ -226,7 +299,6 @@ export async function compressVideoFile(
   await runFfmpegWithProgress(args, probe.duration, onProgress, '正在编码压缩…');
   onProgress?.(100, '压缩完成');
 
-  const originalSize = fs.statSync(inputPath).size;
   const compressedSize = fs.statSync(outPath).size;
   const savedPercent = originalSize > 0 ? Math.round(((originalSize - compressedSize) / originalSize) * 100) : 0;
   return { outputPath: outPath, originalSize, compressedSize, savedPercent };

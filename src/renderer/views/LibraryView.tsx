@@ -12,6 +12,9 @@ import {
   Scissors,
   ExternalLink,
   X,
+  Trash2,
+  Minimize2,
+  Loader2,
 } from 'lucide-react';
 import { formatBytes, formatDuration, PLATFORMS } from '@shared/platforms';
 import type { Category, MediaAsset, PlatformId } from '@shared/types';
@@ -24,6 +27,7 @@ interface LibraryViewProps {
   favoritesOnly?: boolean;
   onOpenAsset: (asset: MediaAsset) => void;
   onAssetUpdated: (asset: MediaAsset) => void;
+  onAssetDeleted: (id: string) => void;
   onSendToToolbox: (asset: MediaAsset) => void;
   onCategoriesChanged: () => void;
   onAssetsImported: (imported: MediaAsset[]) => void;
@@ -36,6 +40,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   favoritesOnly = false,
   onOpenAsset,
   onAssetUpdated,
+  onAssetDeleted,
   onSendToToolbox,
   onCategoriesChanged,
   onAssetsImported,
@@ -54,6 +59,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [addingCategory, setAddingCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [dragOver, setDragOver] = useState(false);
+  const [compressingId, setCompressingId] = useState<string | null>(null);
 
   const baseAssets = useMemo(
     () => (favoritesOnly ? assets.filter((a) => a.isFavorite) : assets),
@@ -163,6 +169,32 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     e.stopPropagation();
     const updated = await window.lumifetch.updateAsset(asset.id, { isFavorite: !asset.isFavorite });
     if (updated) onAssetUpdated(updated);
+  };
+
+  const handleQuickDeleteWithFile = async (e: React.MouseEvent, asset: MediaAsset) => {
+    e.stopPropagation();
+    await window.lumifetch.deleteAsset(asset.id, true);
+    onAssetDeleted(asset.id);
+    onToast('info', `已将「${asset.title}」移入系统回收站并移出素材库`);
+  };
+
+  const handleQuickCompress20Mb = async (e: React.MouseEvent, asset: MediaAsset) => {
+    e.stopPropagation();
+    if (compressingId) return;
+    setCompressingId(asset.id);
+    onToast('info', `正在将「${asset.title}」压缩至 20 MB 以内…`);
+    try {
+      const res = await window.lumifetch.compressVideo(asset.filePath, { targetSizeMb: 19.5 });
+      onToast(
+        'success',
+        `压缩完成：${formatBytes(res.originalSize)} → ${formatBytes(res.compressedSize)}（可直接上传）`,
+      );
+      await window.lumifetch.showItemInFolder(res.outputPath);
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : String(err));
+    } finally {
+      setCompressingId(null);
+    }
   };
 
   return (
@@ -519,6 +551,21 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       {formatRelativeDate(asset.createdAt)}
                     </span>
                     <div className="flex items-center gap-0.5 opacity-70 group-hover:opacity-100">
+                      {!asset.filePath.toLowerCase().endsWith('.gif') && asset.fileSize > 19.5 * 1024 * 1024 && (
+                        <button
+                          onClick={(e) => void handleQuickCompress20Mb(e, asset)}
+                          disabled={compressingId === asset.id}
+                          className="p-1 rounded lumi-btn-ghost cursor-pointer"
+                          style={{ color: 'var(--accent)' }}
+                          title="一键压缩至 20 MB 以内（适配 Antigravity / 微信上传）"
+                        >
+                          {compressingId === asset.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Minimize2 className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      )}
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
@@ -551,6 +598,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                           <ExternalLink className="w-3.5 h-3.5" />
                         </button>
                       )}
+                      <button
+                        onClick={(e) => void handleQuickDeleteWithFile(e, asset)}
+                        className="p-1 rounded lumi-btn-ghost cursor-pointer hover:text-red-400"
+                        title="一键删除本地文件（移入回收站）"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -637,6 +691,21 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         >
                           <Scissors className="w-3.5 h-3.5" />
                         </button>
+                        {!asset.filePath.toLowerCase().endsWith('.gif') && asset.fileSize > 19.5 * 1024 * 1024 && (
+                          <button
+                            onClick={(e) => void handleQuickCompress20Mb(e, asset)}
+                            disabled={compressingId === asset.id}
+                            className="p-1.5 rounded lumi-btn-ghost cursor-pointer"
+                            style={{ color: 'var(--accent)' }}
+                            title="一键压缩至 20 MB 以内"
+                          >
+                            {compressingId === asset.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Minimize2 className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        )}
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
@@ -646,6 +715,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                           title="打开位置"
                         >
                           <FolderOpen className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={(e) => void handleQuickDeleteWithFile(e, asset)}
+                          className="p-1.5 rounded lumi-btn-ghost cursor-pointer hover:text-red-400"
+                          title="一键删除本地文件（移入回收站）"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </td>

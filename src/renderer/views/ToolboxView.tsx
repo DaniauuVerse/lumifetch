@@ -55,6 +55,8 @@ export const ToolboxView: React.FC<ToolboxViewProps> = ({ assets, initialAsset, 
   // Convert & Compress options
   const [targetFormat, setTargetFormat] = useState<'mp4' | 'mov' | 'mkv' | 'webm' | 'gif'>('mp4');
   const [editCompatible, setEditCompatible] = useState(true);
+  const [compressMode, setCompressMode] = useState<'target' | 'crf'>('target');
+  const [targetSizeMb, setTargetSizeMb] = useState<number>(19.5);
   const [compressLevel, setCompressLevel] = useState<'light' | 'balanced' | 'compact'>('balanced');
   const [compressMaxHeight, setCompressMaxHeight] = useState<number | undefined>(undefined);
 
@@ -731,36 +733,109 @@ export const ToolboxView: React.FC<ToolboxViewProps> = ({ assets, initialAsset, 
                     className="space-y-4 md:pl-6"
                     style={{ borderLeft: '1px solid var(--border-hairline)' }}
                   >
-                    <div>
-                      <h3 className="text-[14.5px] font-semibold">视频压缩</h3>
-                      <p className="text-[12px]" style={{ color: 'var(--text-secondary)' }}>
-                        使用 H.264 恒定画质模式智能瘦身，适合分享或归档。
-                      </p>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-[14.5px] font-semibold">视频压缩</h3>
+                        <p className="text-[12px]" style={{ color: 'var(--text-secondary)' }}>
+                          支持一键压至指定体积以内（如 ≤20 MB 上传 Antigravity / 微信）或按画质档位压缩。
+                        </p>
+                      </div>
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
-                      {(
-                        [
-                          { id: 'light', title: '画质优先', desc: 'CRF 20' },
-                          { id: 'balanced', title: '均衡推荐', desc: 'CRF 24' },
-                          { id: 'compact', title: '体积优先', desc: 'CRF 28' },
-                        ] as const
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          onClick={() => setCompressLevel(opt.id)}
-                          className="p-2.5 rounded-xl text-left cursor-pointer"
-                          style={{
-                            backgroundColor: compressLevel === opt.id ? 'var(--accent-soft)' : 'var(--bg-well)',
-                            border: `1px solid ${compressLevel === opt.id ? 'var(--accent)' : 'var(--border-hairline)'}`,
-                          }}
-                        >
-                          <div className="text-[12.5px] font-semibold">{opt.title}</div>
-                          <div className="text-[11px] font-mono-code" style={{ color: 'var(--text-tertiary)' }}>
-                            {opt.desc}
-                          </div>
-                        </button>
-                      ))}
+
+                    {/* Mode toggle: Target Size vs CRF */}
+                    <div
+                      className="inline-flex p-0.5 rounded-lg text-[12px]"
+                      style={{ backgroundColor: 'var(--bg-well)', border: '1px solid var(--border-hairline)' }}
+                    >
+                      <button
+                        onClick={() => setCompressMode('target')}
+                        className="px-3 py-1 rounded-md font-medium cursor-pointer"
+                        style={{
+                          backgroundColor: compressMode === 'target' ? 'var(--accent-soft)' : 'transparent',
+                          color: compressMode === 'target' ? 'var(--accent)' : 'var(--text-secondary)',
+                        }}
+                      >
+                        按目标体积压缩（推荐）
+                      </button>
+                      <button
+                        onClick={() => setCompressMode('crf')}
+                        className="px-3 py-1 rounded-md font-medium cursor-pointer"
+                        style={{
+                          backgroundColor: compressMode === 'crf' ? 'var(--bg-surface-hover)' : 'transparent',
+                          color: compressMode === 'crf' ? 'var(--text-primary)' : 'var(--text-secondary)',
+                        }}
+                      >
+                        按画质档位 (CRF)
+                      </button>
                     </div>
+
+                    {compressMode === 'target' ? (
+                      <div className="space-y-3">
+                        <div className="grid grid-cols-3 gap-2">
+                          {[
+                            { mb: 19.5, title: '≤ 20 MB', desc: 'Antigravity / 微信' },
+                            { mb: 9.5, title: '≤ 10 MB', desc: 'Discord / 社交' },
+                            { mb: 4.8, title: '≤ 5 MB', desc: '极速发送' },
+                          ].map((p) => (
+                            <button
+                              key={p.mb}
+                              onClick={() => setTargetSizeMb(p.mb)}
+                              className="p-2.5 rounded-xl text-left cursor-pointer"
+                              style={{
+                                backgroundColor: targetSizeMb === p.mb ? 'var(--accent-soft)' : 'var(--bg-well)',
+                                border: `1px solid ${targetSizeMb === p.mb ? 'var(--accent)' : 'var(--border-hairline)'}`,
+                              }}
+                            >
+                              <div className="text-[12.5px] font-semibold">{p.title}</div>
+                              <div className="text-[10.5px]" style={{ color: 'var(--text-tertiary)' }}>
+                                {p.desc}
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex items-center gap-2 text-[12px]">
+                          <span style={{ color: 'var(--text-secondary)' }}>自定义上限（MB）：</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={500}
+                            step={0.5}
+                            value={targetSizeMb}
+                            onChange={(e) => setTargetSizeMb(Math.max(1, Number(e.target.value) || 19.5))}
+                            className="lumi-input rounded-lg px-2.5 py-1 text-[12px] w-24 tabular-nums select-text"
+                          />
+                          <span className="text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
+                            自动按时长计算码率并保底不超限
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-3 gap-2">
+                        {(
+                          [
+                            { id: 'light', title: '画质优先', desc: 'CRF 20' },
+                            { id: 'balanced', title: '均衡推荐', desc: 'CRF 24' },
+                            { id: 'compact', title: '体积优先', desc: 'CRF 28' },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            onClick={() => setCompressLevel(opt.id)}
+                            className="p-2.5 rounded-xl text-left cursor-pointer"
+                            style={{
+                              backgroundColor: compressLevel === opt.id ? 'var(--accent-soft)' : 'var(--bg-well)',
+                              border: `1px solid ${compressLevel === opt.id ? 'var(--accent)' : 'var(--border-hairline)'}`,
+                            }}
+                          >
+                            <div className="text-[12.5px] font-semibold">{opt.title}</div>
+                            <div className="text-[11px] font-mono-code" style={{ color: 'var(--text-tertiary)' }}>
+                              {opt.desc}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
                     <div className="flex items-center gap-2 text-[12px]">
                       <span style={{ color: 'var(--text-secondary)' }}>分辨率限制：</span>
                       <select
@@ -770,9 +845,10 @@ export const ToolboxView: React.FC<ToolboxViewProps> = ({ assets, initialAsset, 
                         }
                         className="lumi-input rounded-lg px-2.5 py-1 text-[12px] cursor-pointer"
                       >
-                        <option value="">保持原分辨率</option>
+                        <option value="">自动（码率紧张时智能降档保清晰）</option>
                         <option value="1080">限制最高 1080P</option>
                         <option value="720">限制最高 720P</option>
+                        <option value="480">限制最高 480P</option>
                       </select>
                     </div>
                     <button
@@ -780,22 +856,27 @@ export const ToolboxView: React.FC<ToolboxViewProps> = ({ assets, initialAsset, 
                       onClick={() =>
                         void runJob(
                           () =>
-                            window.lumifetch.compressVideo(selectedFile, {
-                              level: compressLevel,
-                              maxHeight: compressMaxHeight,
-                            }),
+                            window.lumifetch.compressVideo(
+                              selectedFile,
+                              compressMode === 'target'
+                                ? { targetSizeMb, maxHeight: compressMaxHeight }
+                                : { level: compressLevel, maxHeight: compressMaxHeight },
+                            ),
                           (res) => {
                             setLastOutputPath(res.outputPath);
                             setLastOutputSummary(
                               `压缩完成：${formatBytes(res.originalSize)} → ${formatBytes(res.compressedSize)}（节省 ${res.savedPercent}%）`,
                             );
-                            onToast('success', `压缩完成，体积减少 ${res.savedPercent}%`);
+                            onToast(
+                              'success',
+                              `压缩完成：${formatBytes(res.compressedSize)}（节省 ${res.savedPercent}%）`,
+                            );
                           },
                         )
                       }
-                      className="lumi-btn-secondary px-4 py-2 rounded-xl text-[13px] cursor-pointer"
+                      className="lumi-btn-primary px-4 py-2 rounded-xl text-[13px] cursor-pointer"
                     >
-                      开始压缩
+                      {compressMode === 'target' ? `一键压至 ${targetSizeMb} MB 以内` : '开始压缩'}
                     </button>
                   </div>
                 </div>

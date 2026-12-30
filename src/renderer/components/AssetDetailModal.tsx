@@ -13,6 +13,7 @@ import {
   Tag,
   Camera,
   Music,
+  Minimize2,
 } from 'lucide-react';
 import { formatBytes, formatDuration } from '@shared/platforms';
 import type { Category, MediaAsset } from '@shared/types';
@@ -48,6 +49,7 @@ export const AssetDetailModal: React.FC<AssetDetailModalProps> = ({
   const [exportingAi, setExportingAi] = useState(false);
   const [capturingFrame, setCapturingFrame] = useState(false);
   const [extractingMusic, setExtractingMusic] = useState(false);
+  const [compressing20, setCompressing20] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -166,10 +168,26 @@ export const AssetDetailModal: React.FC<AssetDetailModalProps> = ({
     }
   };
 
+  const handleQuickCompress20 = async () => {
+    setCompressing20(true);
+    try {
+      const res = await window.lumifetch.compressVideo(asset.filePath, { targetSizeMb: 19.5 });
+      onToast(
+        'success',
+        `已压至 20 MB 内：${formatBytes(res.originalSize)} → ${formatBytes(res.compressedSize)}`,
+      );
+      await window.lumifetch.showItemInFolder(res.outputPath);
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : String(err));
+    } finally {
+      setCompressing20(false);
+    }
+  };
+
   const handleDelete = async (deleteFile: boolean) => {
     await window.lumifetch.deleteAsset(asset.id, deleteFile);
     onDeleted(asset.id);
-    onToast('info', deleteFile ? '已移除素材并删除本地文件' : '已从素材库移除记录');
+    onToast('info', deleteFile ? '已移出素材库并将本地文件移入回收站' : '已从素材库移除记录');
     onClose();
   };
 
@@ -279,6 +297,21 @@ export const AssetDetailModal: React.FC<AssetDetailModalProps> = ({
                 <Scissors className="w-3.5 h-3.5" />
                 <span>发送到工具箱</span>
               </button>
+              {!isGif && (
+                <button
+                  onClick={() => void handleQuickCompress20()}
+                  disabled={compressing20 || asset.fileExists === false}
+                  className="lumi-btn-secondary px-3 py-1.5 rounded-lg text-[12px] flex items-center gap-1.5 cursor-pointer"
+                  title="一键压缩至 20 MB 以内（适配 Antigravity / 微信上传限制）"
+                >
+                  {compressing20 ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Minimize2 className="w-3.5 h-3.5" />
+                  )}
+                  <span>{compressing20 ? '压缩中…' : '压至 20MB 内'}</span>
+                </button>
+              )}
               {!isGif && (
                 <button
                   onClick={() => void handleExtractToMusic()}
@@ -535,7 +568,7 @@ export const AssetDetailModal: React.FC<AssetDetailModalProps> = ({
                       onClick={() => void handleDelete(true)}
                       className="py-1.5 rounded-lg text-[12px] font-medium bg-red-600 text-white hover:bg-red-500 cursor-pointer"
                     >
-                      连同文件删除
+                      移入回收站
                     </button>
                   </div>
                 </div>

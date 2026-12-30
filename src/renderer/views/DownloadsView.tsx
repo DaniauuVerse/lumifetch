@@ -244,14 +244,28 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
                             </button>
                           )}
                           {isCompleted && task.outputPath && (
-                            <button
-                              onClick={() => void window.lumifetch.showItemInFolder(task.outputPath)}
-                              className="px-2.5 py-1.5 rounded-lg lumi-btn-secondary text-[12px] flex items-center gap-1.5 cursor-pointer"
-                              title="在资源管理器中定位文件"
-                            >
-                              <FolderOpen className="w-3.5 h-3.5" />
-                              <span>打开位置</span>
-                            </button>
+                            <>
+                              <button
+                                onClick={() => void window.lumifetch.showItemInFolder(task.outputPath)}
+                                className="px-2.5 py-1.5 rounded-lg lumi-btn-secondary text-[12px] flex items-center gap-1.5 cursor-pointer"
+                                title="在资源管理器中定位文件"
+                              >
+                                <FolderOpen className="w-3.5 h-3.5" />
+                                <span>打开位置</span>
+                              </button>
+                              <button
+                                onClick={async () => {
+                                  await window.lumifetch.deleteDownloadTask(task.id, true);
+                                  onRefresh();
+                                  onToast('info', `已将「${task.title}」移入回收站并清除记录`);
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg lumi-btn-secondary text-[12px] flex items-center gap-1.5 cursor-pointer hover:text-red-400"
+                                title="一键删除本地文件（移入系统回收站）并移除记录"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>删除文件</span>
+                              </button>
+                            </>
                           )}
                           {task.canonicalUrl && (
                             <button
@@ -262,10 +276,10 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
                               <ExternalLink className="w-3.5 h-3.5" />
                             </button>
                           )}
-                          {!isRunning && (
+                          {!isRunning && !isCompleted && (
                             <button
                               onClick={async () => {
-                                await window.lumifetch.deleteDownloadTask(task.id);
+                                await window.lumifetch.deleteDownloadTask(task.id, false);
                                 onRefresh();
                               }}
                               className="p-2 rounded-lg lumi-btn-ghost cursor-pointer"
