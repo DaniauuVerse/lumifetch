@@ -260,7 +260,7 @@ async function resolveDirectMedia(
 ): Promise<ParsedMediaInfo> {
   const ffprobe = resolveBinary('ffprobe');
   const isDirectGif = /\.gif(\?.*)?$/i.test(resolvedUrl);
-  const effectiveProxy = resolveEffectiveProxyUrl(options.proxyUrl);
+  const effectiveProxy = resolveEffectiveProxyUrl(options.proxyUrl, resolvedUrl);
   let title = decodeURIComponent(path.basename(new URL(resolvedUrl).pathname) || (isDirectGif ? '直链 GIF 动图' : '直链视频')).replace(
     /\.[^.]+$/,
     '',
@@ -555,7 +555,7 @@ async function resolveViaYtDlp(
   for (const [k, v] of Object.entries(headers)) {
     args.push('--add-header', `${k}:${v}`);
   }
-  const effectiveProxy = resolveEffectiveProxyUrl(options.proxyUrl);
+  const effectiveProxy = resolveEffectiveProxyUrl(options.proxyUrl, platform);
   if (effectiveProxy) {
     args.push('--proxy', effectiveProxy);
   }

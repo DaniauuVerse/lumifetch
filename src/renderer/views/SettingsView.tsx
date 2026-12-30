@@ -338,7 +338,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
               {engineHealth?.detectedSystemProxy && !settings.proxyUrl && (
                 <div className="text-[11px] font-mono-code" style={{ color: 'var(--success)' }}>
-                  已自动检测到 Windows 系统代理：{engineHealth.detectedSystemProxy}
+                  已自动检测系统代理：{engineHealth.detectedSystemProxy}（仅用于海外平台，国内平台默认直连）
                 </div>
               )}
             </div>

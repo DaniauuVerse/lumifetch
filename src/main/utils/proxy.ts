@@ -2,6 +2,61 @@ import { execFileSync } from 'node:child_process';
 
 let cachedProxy: { value: string; expiresAt: number } | null = null;
 
+const DOMESTIC_PLATFORMS = new Set([
+  'bilibili',
+  'douyin',
+  'xiaohongshu',
+  'weibo',
+  'kuaishou',
+  'netease',
+  'qqmusic',
+  'bilibili_audio',
+]);
+
+const DOMESTIC_HOST_SUFFIXES = [
+  'bilibili.com',
+  'b23.tv',
+  'bili2233.cn',
+  'bilivideo.com',
+  'hdslb.com',
+  'douyin.com',
+  'iesdouyin.com',
+  'douyinvod.com',
+  'douyinpic.com',
+  'snssdk.com',
+  'bytecdn.cn',
+  'zjcdn.com',
+  'amemv.com',
+  'xiaohongshu.com',
+  'xhslink.com',
+  'xhscdn.com',
+  'weibo.com',
+  'weibo.cn',
+  't.cn',
+  'kuaishou.com',
+  'chenzhongtech.com',
+  '163.com',
+  '163cn.tv',
+  '163cn.link',
+  '126.net',
+  'qq.com',
+  'gtimg.cn',
+];
+
+export function isDomesticPlatform(platform?: string | null): boolean {
+  return Boolean(platform && DOMESTIC_PLATFORMS.has(platform.toLowerCase()));
+}
+
+export function isDomesticUrl(rawUrl?: string | null): boolean {
+  if (!rawUrl) return false;
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return DOMESTIC_HOST_SUFFIXES.some((suffix) => host === suffix || host.endsWith(`.${suffix}`));
+  } catch {
+    return false;
+  }
+}
+
 function normalizeProxyAddress(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return '';
@@ -63,13 +118,30 @@ export function getSystemProxyUrl(): string {
   return detected;
 }
 
-export function resolveEffectiveProxyUrl(configuredProxy?: string | null): string {
+/**
+ * Resolve effective proxy URL.
+ * - Explicit user-configured proxy is respected as-is.
+ * - Auto-detected Windows system proxy is ONLY applied to overseas/non-domestic platforms,
+ *   never forced onto domestic platforms (Bilibili/Douyin/Xiaohongshu/Weibo/Kuaishou/NetEase/QQ)
+ *   where overseas proxy IPs trigger login walls or anti-bot checks.
+ */
+export function resolveEffectiveProxyUrl(
+  configuredProxy?: string | null,
+  platformOrUrl?: string | null,
+): string {
   const manual = configuredProxy?.trim();
   if (manual) return normalizeProxyAddress(manual);
+  if (isDomesticPlatform(platformOrUrl) || isDomesticUrl(platformOrUrl)) {
+    return '';
+  }
   return getSystemProxyUrl();
 }
 
 export async function smartFetch(input: string, init?: RequestInit): Promise<Response> {
+  // Always fetch domestic Chinese hosts directly via Node fetch (bypass Windows overseas proxy)
+  if (isDomesticUrl(input)) {
+    return fetch(input, init);
+  }
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const electron = require('electron');

@@ -68,32 +68,54 @@ const SHORT_LINK_HOSTS = new Set([
   'youtu.be',
 ]);
 
+const MOBILE_SHORT_HOSTS = new Set([
+  'v.douyin.com',
+  'xhslink.com',
+  'v.kuaishou.com',
+]);
+
 export async function resolveShortUrl(rawUrl: string): Promise<string> {
   try {
-    const parsed = new URL(rawUrl);
-    if (!SHORT_LINK_HOSTS.has(parsed.hostname.toLowerCase())) {
-      return rawUrl;
-    }
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10000);
-    try {
-      const res = await smartFetch(rawUrl, {
-        method: 'GET',
-        redirect: 'follow',
-        signal: controller.signal,
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36',
-          Accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
-        },
-      });
-      await res.body?.cancel().catch(() => undefined);
-      if (res.url && res.url.startsWith('http')) {
-        return res.url;
+    let current = rawUrl;
+    for (let hop = 0; hop < 3; hop++) {
+      const parsed = new URL(current);
+      const host = parsed.hostname.toLowerCase();
+      if (!SHORT_LINK_HOSTS.has(host)) {
+        return current;
       }
-    } finally {
-      clearTimeout(timer);
+      const isMobile = MOBILE_SHORT_HOSTS.has(host);
+      const ua = isMobile
+        ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1'
+        : 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36';
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 10000);
+      try {
+        // Use manual redirect first so v.douyin.com/b23.tv resolve directly to canonical/share URL without triggering web login walls
+        const res = await smartFetch(current, {
+          method: 'GET',
+          redirect: 'manual',
+          signal: controller.signal,
+          headers: {
+            'User-Agent': ua,
+            Accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
+          },
+        });
+        const loc = res.headers.get('location');
+        await res.body?.cancel().catch(() => undefined);
+        if (loc) {
+          current = new URL(loc, current).toString();
+          continue;
+        }
+        if (res.url && res.url.startsWith('http') && res.url !== current) {
+          return res.url;
+        }
+        break;
+      } finally {
+        clearTimeout(timer);
+      }
     }
+    return current;
   } catch {
     // Keep original URL if redirect resolution fails
   }

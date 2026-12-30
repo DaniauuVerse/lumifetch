@@ -55,6 +55,7 @@ import {
   probeAudioFile,
 } from './services/audioAnalyzer';
 import type { AudioFormatTarget, MusicAsset, ParsedMusicInfo } from '@shared/music';
+import { detectMusicPlatformFromUrl } from '@shared/music';
 import { ensureUniqueFilePath, getThumbCacheDir, resolveBinary, sanitizeFilename } from './utils/paths';
 import { execBinary } from './utils/process';
 import { resolveEffectiveProxyUrl } from './utils/proxy';
@@ -409,7 +410,7 @@ function registerIpcHandlers() {
     const guessPlatform = extracted.urls[0]?.platform || detectPlatformFromUrl(rawInput);
     const cookieFile = authManager.getCookieFileIfPresent(guessPlatform);
     return resolveMediaUrl(rawInput, {
-      proxyUrl: resolveEffectiveProxyUrl(settings.proxyUrl),
+      proxyUrl: settings.proxyUrl,
       cookieFile,
     });
   });
@@ -638,7 +639,8 @@ function registerIpcHandlers() {
   // Settings
   ipcMain.handle('music:parse', (_e, rawInput: string) => {
     const settings = db.getSettings();
-    return resolveMusicUrl(rawInput, resolveEffectiveProxyUrl(settings.proxyUrl));
+    const musicPlat = detectMusicPlatformFromUrl(rawInput);
+    return resolveMusicUrl(rawInput, resolveEffectiveProxyUrl(settings.proxyUrl, musicPlat || rawInput));
   });
 
   ipcMain.handle(
@@ -649,7 +651,7 @@ function registerIpcHandlers() {
         parsed: params.parsed,
         targetFormat: params.targetFormat,
         outputDir: settings.downloadDir,
-        proxyUrl: resolveEffectiveProxyUrl(settings.proxyUrl),
+        proxyUrl: resolveEffectiveProxyUrl(settings.proxyUrl, params.parsed.platform),
       });
       const created = db.createMusicAsset(built);
       mainWindow?.webContents.send('music:created', created);

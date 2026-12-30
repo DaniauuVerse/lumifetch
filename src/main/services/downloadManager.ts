@@ -271,13 +271,12 @@ export class DownloadManager {
     this.active.set(id, execState);
 
     try {
-      const effectiveProxy = resolveEffectiveProxyUrl(settings.proxyUrl);
       let parsed = this.parsedCache.get(id);
       if (!parsed) {
         this.patchTask(id, { status: 'parsing', phaseText: '正在解析视频信息…' });
         const cookieFile = this.auth.getCookieFileIfPresent(task.platform);
         parsed = await resolveMediaUrl(task.url, {
-          proxyUrl: effectiveProxy,
+          proxyUrl: settings.proxyUrl,
           cookieFile,
         });
         this.parsedCache.set(id, parsed);
@@ -319,6 +318,8 @@ export class DownloadManager {
       let finalVideoPath = '';
       let coverPath = '';
       let subtitlePaths: string[] = [];
+
+      const effectiveProxy = resolveEffectiveProxyUrl(settings.proxyUrl, parsed.platform);
 
       if (isDirectHttp) {
         const directUrl =
